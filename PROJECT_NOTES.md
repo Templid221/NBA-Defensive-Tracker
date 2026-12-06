@@ -140,6 +140,12 @@ print("Done! Check the two CSV files that were created.")
 * Initial investigation of the matchup data has been completed.
 * Initial investigation of the box/advanced statistics has been completed.
 
+### Locked decisions
+
+* **Minimum matchup sample:** `PARTIAL_POSS >= 20`.
+* Why: 2022-23 median matchup is only 4.8 possessions. A 20-possession filter keeps 15,219 pairs (11.2% of rows) and 460 defenders. A 40-possession filter keeps only 3.1% of rows, which is too thin for a first pass.
+* Later, still **weight by `PARTIAL_POSS`** so a 90-possession matchup counts more than a 20-possession one. Treat 40 as a sensitivity check, not the main cutoff.
+
 ### Not Completed Yet
 
 The actual defensive metric/model has NOT been finalized.
