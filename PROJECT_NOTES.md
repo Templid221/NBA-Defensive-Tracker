@@ -1,93 +1,169 @@
-# NBA Defensive Metrics Project — Project Notes
+NBA Defensive Metrics Project
 
-## Project Goal
+A high-school data science project that tests whether NBA matchup data can measure how much a defender suppresses the player he is guarding. The focus is the methodology: clear definitions, honest handling of sample size, and testing whether a metric is valid before trusting its rankings.
 
-This project is being developed as a high-school data science/programming project for college applications.
+Research question: How much does a defender actually suppress an opponent's offensive performance when directly matched up against him?
 
-The goal is to investigate how well NBA players defend, using NBA data to create and evaluate defensive metrics that may provide more meaningful information than simply looking at traditional defensive statistics.
+This is not meant to produce a list of defensive statistics. It is meant to develop a reasonable method, explain its assumptions, account for sample size, test the metric, and say what the data can and cannot tell us.
 
-The main research question we are exploring is:
+Status: Iteration 1 of the metric is built and diagnosed. It is not yet valid as a defender ranking. See the Methodology log.
 
-> How much does a defender actually suppress an opponent's offensive performance when they are directly matched up against them?
 
-The goal is NOT simply to create a list of defensive statistics. The project should focus on developing a reasonable methodology, explaining assumptions, accounting for sample size, testing the metrics, and determining what the data can and cannot tell us.
 
----
+Data
 
-## Current Data
+Both datasets are pulled from the NBA Stats API through nba_api, for the 2022-23 regular season.
 
-There are currently two major datasets.
+1. Matchup data
 
-### 1. Matchup Data
+nba_api.stats.endpoints.leagueseasonmatchups.LeagueSeasonMatchups
 
-Source/API:
+135,389 rows and 27 columns. Each row is one offensive player vs. one defender. Key columns:
 
-`nba_api.stats.endpoints.leagueseasonmatchups.LeagueSeasonMatchups`
 
-Season:
 
-`2022-23`
 
-The matchup dataset contains direct offensive-player vs defensive-player matchup information.
 
-The data includes information such as:
 
-* offensive player ID
-* offensive player name
-* defensive player ID
-* defensive player name
-* games
-* matchup minutes
-* partial possessions
-* matchup points
-* field goals made/attempted
-* field goal percentage
-* three-pointers made/attempted
-* three-point percentage
-* additional matchup statistics
 
-This is potentially the most important dataset because it gives direct matchup information rather than only overall player statistics.
+Column
 
----
 
-### 2. Box/Advanced Player Stats
 
-Source/API:
+Meaning
 
-`nba_api.stats.endpoints.leaguedashplayerstats.LeagueDashPlayerStats`
 
-Season:
 
-`2022-23`
 
-Measure type:
 
-`Advanced`
+OFF_PLAYER_ID, OFF_PLAYER_NAME
 
-The dataset includes player-level statistics such as:
 
-* DEF_RATING
-* E_DEF_RATING
-* OFF_RATING
-* NET_RATING
-* TS_PCT
-* USG_PCT
-* PIE
-* POSS
-* FGM
-* FGA
-* FG_PCT
-* and other advanced statistics
 
-These statistics can be used as baseline defensive measurements and potentially to compare against the matchup-based metrics.
+The player being guarded
 
----
 
-## Current Code
 
-The current data-download code is:
 
-```python
+
+DEF_PLAYER_ID, DEF_PLAYER_NAME
+
+
+
+The assigned defender
+
+
+
+
+
+GP, MATCHUP_MIN, MATCHUP_TIME_SEC
+
+
+
+Games and time of the matchup
+
+
+
+
+
+PARTIAL_POSS
+
+
+
+Matchup possessions (the sample-size unit)
+
+
+
+
+
+PLAYER_PTS
+
+
+
+Points scored by the offensive player in the matchup
+
+
+
+
+
+TEAM_PTS
+
+
+
+Team points while the matchup was on (mixes in teammates, so not used)
+
+
+
+
+
+MATCHUP_FGM/FGA, MATCHUP_FG3M/FG3A, MATCHUP_FTM/FTA
+
+
+
+Shooting in the matchup
+
+
+
+
+
+MATCHUP_AST, MATCHUP_TOV, MATCHUP_BLK
+
+
+
+Other matchup events
+
+
+
+
+
+HELP_BLK, HELP_FGM, HELP_FGA, HELP_FG_PERC
+
+
+
+Help-defense columns (not yet investigated)
+
+This is the most important dataset because it gives direct matchup information.
+
+2. Box / advanced player stats
+
+nba_api.stats.endpoints.leaguedashplayerstats.LeagueDashPlayerStats (measure type: Advanced)
+
+Used for validation, not for baselines. Notes on this file:
+
+
+
+
+
+DEF_RATING is the team's defensive rating while the player is on the court, so it mixes in teammates and scheme. Compare against a team-adjusted version (player rating minus his team's minutes-weighted average) before drawing conclusions.
+
+
+
+Very small samples are meaningless (some rows have fewer than 10 possessions). Require a minimum such as POSS >= 500.
+
+
+
+Join on PLAYER_ID, never on names.
+
+
+
+Code
+
+
+
+
+
+Data download: pulls both datasets and saves matchups_2022-23.csv and boxstats_2022-23.csv.
+
+
+
+scores_v3.py: builds the matchup-based defender scores (the Iteration 1 metric) and saves defender_scores_v2_2022-23.csv.
+
+
+
+position_check.py: tests whether the scores track defender role (see Iteration 1).
+
+Download script:
+
 from nba_api.stats.endpoints import leagueseasonmatchups, leaguedashplayerstats
 import pandas as pd
 import time
@@ -125,181 +201,370 @@ box_df.to_csv(f'boxstats_{SEASON}.csv', index=False)
 
 print(f"Saved to boxstats_{SEASON}.csv\n")
 print("Done! Check the two CSV files that were created.")
-```
 
----
 
-## Current Project Status
 
-### Completed
+Metric definition (Iteration 1: Matchup Suppression Score)
 
-* NBA API connection works.
-* 2022-23 matchup data has been downloaded.
-* 2022-23 advanced player data has been downloaded.
-* Both datasets are saved as CSV files.
-* Initial investigation of the matchup data has been completed.
-* Initial investigation of the box/advanced statistics has been completed.
+For offensive player i guarded by defender j, the expected scoring rate is player i's points per possession against all other defenders (leave-one-out):
 
-### Locked decisions
+$$
+b_{ij} = \frac{\sum_k \text{PTS}_{ik} - \text{PTS}_{ij}}{\sum_k \text{POSS}_{ik} - \text{POSS}_{ij}}
+$$
 
-* **Minimum matchup sample:** `PARTIAL_POSS >= 20`.
-* Why: 2022-23 median matchup is only 4.8 possessions. A 20-possession filter keeps 15,219 pairs (11.2% of rows) and 460 defenders. A 40-possession filter keeps only 3.1% of rows, which is too thin for a first pass.
-* Later, still **weight by `PARTIAL_POSS`** so a 90-possession matchup counts more than a 20-possession one. Treat 40 as a sensitivity check, not the main cutoff.
+The matchup's excess points are the actual points minus the expected points:
 
-### Not Completed Yet
+$$
+\text{excess}_{ij} = \text{PTS}_{ij} - b_{ij}\cdot\text{POSS}_{ij}
+$$
 
-The actual defensive metric/model has NOT been finalized.
+A defender's score is his total excess points per 100 matchup possessions. Summing before dividing automatically weights each matchup by its possessions:
 
-Do not jump immediately into creating a large number of metrics.
+$$
+S_j = 100 \cdot \frac{\sum_i \text{excess}_{ij}}{\sum_i \text{POSS}_{ij}}
+$$
 
-The next step should be to systematically inspect the datasets and determine:
+A negative score means opponents scored less than expected against him. Players with fewer than 1,000 total matchup possessions are excluded from the tables below.
 
-1. Exactly what each matchup column means.
-2. Which matchup statistics can reliably be calculated.
-3. Which existing NBA statistics should be used as baselines.
-4. How to compare a player's matchup performance to their normal offensive performance.
-5. How to handle very small matchup samples.
-6. How to validate whether the resulting metrics are meaningful.
-7. Whether multiple metrics should eventually be combined into an overall defensive score.
+Why leave-one-out: if a defender's own matchup helped set the baseline, it would be partly compared against itself.
 
----
+Zero-sum check: every point is charged to exactly one defender, so the possession-weighted average score across the league should be about 0. This check caught a bug in the first attempt (below).
 
-## Main Metric Idea
 
-One promising direction is a concept similar to a:
 
-### Matchup Suppression Score
+Methodology log
 
-The basic idea would be to compare how an offensive player normally performs with how that player performs when directly matched up against a particular defender.
+Iteration 1: naive matchup suppression score (result: not valid as a defender ranking)
 
-For example, instead of simply asking:
+Problem 1: baseline mismatch (found and fixed).
+The first version used each offensive player's season points per possession from box-score data as the baseline. The defender scores then centered around about -0.04 points per possession (roughly -4 per 100), when the zero-sum check says they should center on 0. That means nearly every defender looked like he suppressed scoring, which is impossible. The likely cause is that the two rates were measured on different possession definitions. Rebuilding the baseline from the matchup data itself (the definition above) fixed the offset:
 
-> What is Player A's defensive rating?
 
-we could ask:
 
-> How much worse does Player B perform when Player A is defending them?
 
-Possible components could include:
 
-* matchup points per possession
-* matchup FG%
-* matchup 3P%
-* scoring suppression
-* turnover rate
-* difference between expected and actual offensive performance
 
-The exact formula has NOT been decided.
 
----
+Version
 
-## Important Statistical Issue
 
-Matchup sample size is extremely important.
 
-A defender who has 40 possessions against an offensive player should not necessarily receive the same weight as a defender who has only 2 or 3 possessions against that player.
+League-wide check (points per possession)
 
-Very small matchup samples can produce extreme percentages that are not reliable.
 
-The project should therefore investigate methods such as:
 
-* minimum matchup possession thresholds
-* weighting by matchup possessions
-* aggregation across multiple opponents
-* potentially shrinkage or other statistical techniques if appropriate
 
-Do not treat every matchup row equally without investigating this issue.
 
----
+Season box-score baseline
 
-## Possible Development Process
 
-### Step 1 — Understand the data
 
-Inspect:
+about -0.04
 
-* number of players
-* number of matchup rows
-* number of possessions
-* distribution of matchup minutes
-* distribution of matchup possessions
-* missing values
-* duplicate records
-* very small samples
 
-### Step 2 — Build basic matchup metrics
 
-Examples:
 
-* points per matchup possession
-* matchup FG%
-* matchup 3P%
-* matchup scoring rate
-* matchup turnover rate if the necessary field is available
 
-### Step 3 — Establish player baselines
+Matchup-derived leave-one-out baseline
 
-Use the box/advanced data and potentially additional offensive statistics to determine how an offensive player normally performs.
 
-### Step 4 — Compare expected vs matchup performance
 
-For example:
+-0.0003 (about -0.03 per 100)
 
-Normal performance:
-Player B normally scores X points per possession.
+Problem 2: scores sort by defender role (open).
+With the offset fixed, the scores still split by position. Defenders with at least 1,000 possessions:
 
-Against Defender A:
-Player B scores Y points per possession.
 
-The difference could become one component of a defensive suppression metric.
 
-### Step 5 — Handle sample size
 
-Investigate how much confidence should be given to each matchup based on possessions/minutes.
 
-### Step 6 — Validate
 
-Compare the resulting metric against existing defensive statistics and/or known defensive players.
 
-Do NOT simply assume the new metric is better because it produces interesting rankings.
+Lowest scores (most "suppression")
 
-### Step 7 — Build a final model
 
-Only after the individual metrics have been investigated should an overall defensive score be considered.
 
----
+Score per 100
 
-## Important Project Philosophy
 
-The goal is not to make a complicated-looking statistic.
 
-The goal is to create a metric that:
+Highest scores (least "suppression")
 
-* has a clear mathematical definition
-* uses appropriate data
-* accounts for sample size
-* has understandable assumptions
-* can be reproduced
-* can be tested
-* has limitations that are honestly discussed
 
-The project should demonstrate data science and statistical reasoning rather than just programming ability.
 
----
+Score per 100
 
-## Next ChatGPT Session
 
-When continuing this project, the first task should be:
 
-1. Load both CSV files.
-2. Inspect their exact columns and data types.
-3. Determine what every relevant matchup column means.
-4. Calculate basic descriptive statistics.
-5. Determine reasonable minimum matchup sample sizes.
-6. Brainstorm and mathematically define the first few defensive metrics.
-7. Decide which metrics are redundant or unreliable.
-8. Begin implementing the analysis in Python.
 
-Do NOT immediately create a final defensive ranking.
 
-The methodology should be developed first.
+Eric Gordon
+
+
+
+-9.97
+
+
+
+Luke Kornet
+
+
+
++15.65
+
+
+
+
+
+Gordon Hayward
+
+
+
+-8.98
+
+
+
+Brook Lopez
+
+
+
++13.36
+
+
+
+
+
+OG Anunoby
+
+
+
+-8.78
+
+
+
+Zach Collins
+
+
+
++12.83
+
+
+
+
+
+Jevon Carter
+
+
+
+-8.16
+
+
+
+Paul Reed
+
+
+
++12.43
+
+
+
+
+
+Jimmy Butler
+
+
+
+-8.03
+
+
+
+Walker Kessler
+
+
+
++11.61
+
+The lowest 10 are all guards and wings and the highest 10 are all bigs, including Brook Lopez, a highly regarded rim protector that season. The metric fails the sanity check "does this separate good defenders from bad ones?" There was a correlation of 0.641 with amount of rebounds a defender gets per game which should not be the case as rebounding has nothing to do with a defender's skill
+
+The spread (about ±10 per 100) is also far larger than sampling noise should produce. A rough back-of-envelope estimate puts the pure noise at only a point or two per 100 over about 4,000 possessions, so the pattern is systematic. A proper bootstrap standard error will replace this estimate.
+
+Current interpretation (hypothesis, not yet confirmed).
+The matchup table credits only the assigned defender for points scored by the player he is guarding. Two things follow:
+
+
+
+
+
+Help defense is invisible. A rim protector's value comes largely from contesting and blocking other players' shots, which is never attributed to him.
+
+
+
+Different defender types face different possessions. Bigs are often the nominal defender when a guard comes off a screen, so the possessions they are charged with are not comparable to those a wing is charged with.
+
+Test of the hypothesis: position_check.py measures how strongly the score tracks rebound rate (a rough stand-in for being a big), averages the score by rebound-rate group, and compares each defender only to others in his group.
+
+
+
+Result: fill in after running position_check.py (correlation, group averages, and whether within-group rankings look more sensible).
+
+
+
+Decisions
+
+Locked
+
+
+
+
+
+Baseline: built from the matchup data itself, leaving out the current matchup. Box-score stats are not used for baselines.
+
+
+
+Weighting: matchups are weighted by PARTIAL_POSS (achieved by summing excess points before dividing).
+
+Revised
+
+
+
+
+
+Minimum sample: the original plan filtered matchup rows at PARTIAL_POSS >= 20 (median matchup is only 4.8 possessions; this keeps 15,219 pairs, or 11.2% of rows, and 460 defenders). Iteration 1 instead builds the baseline from all rows, so the baseline is not computed from a filtered sample, and applies a minimum at the defender level (1,000 total possessions for the tables). The 20- and 40-possession row cutoffs become sensitivity checks.
+
+
+
+Sample size
+
+Matchup sample size is extremely important. A defender with 40 possessions against a player should not count the same as one with 2 or 3, and tiny samples produce extreme percentages. Plan:
+
+
+
+
+
+possession weighting (done)
+
+
+
+a minimum total-possession cutoff for reporting defenders (done, 1,000)
+
+
+
+shrinkage toward zero for defenders with fewer possessions, for example shrunk = raw * n / (n + k), with k estimated from the ratio of noise variance to true-talent variance
+
+
+
+bootstrap standard errors for each defender score
+
+
+
+Validation plan
+
+Do not assume a metric is better because it produces interesting rankings.
+
+
+
+
+
+Face validity: do known elite defenders and rim protectors land in sensible places? (Currently failing.)
+
+
+
+Year-over-year stability: pull 2021-22 and 2023-24 and check whether a defender's score in one season predicts the next. If it does not, the score is mostly noise.
+
+
+
+Comparison with team-adjusted DEF_RATING: expect a modest positive relationship, not a perfect one.
+
+
+
+Sensitivity: rerun with different cutoffs and see how much rankings move.
+
+
+
+Next steps
+
+
+
+
+
+Run position_check.py and record the result above.
+
+
+
+Compare defenders within position groups, using real position or height data (for example from the NBA API bio-stats endpoint) instead of rebound rate.
+
+
+
+Investigate the HELP_* columns, which may capture some of the help defense the main columns miss.
+
+
+
+Add shrinkage and bootstrap standard errors.
+
+
+
+Run the year-over-year and team-adjusted DEF_RATING validation.
+
+
+
+Only then consider combining components (scoring, FG%, 3P%, turnovers) into one defensive score.
+
+
+
+Limitations
+
+
+
+
+
+The metric measures how well a defender holds his assigned player, not his total defensive impact.
+
+
+
+Assignment-based matchup data cannot see help defense, rim protection, or switching context.
+
+
+
+Defenders are not assigned randomly: good defenders may draw harder assignments, and teammates and scheme influence every result.
+
+
+
+One season of data is a small sample for a defender-level metric.
+
+
+
+Project philosophy
+
+The goal is not a complicated-looking statistic. The goal is a metric that:
+
+
+
+
+
+has a clear mathematical definition
+
+
+
+uses appropriate data
+
+
+
+accounts for sample size
+
+
+
+has understandable assumptions
+
+
+
+can be reproduced
+
+
+
+can be tested
+
+
+
+has limitations that are honestly discussed
+
+The project should demonstrate data science and statistical reasoning, not just programming ability.
