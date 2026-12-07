@@ -71,7 +71,7 @@ print(f"Saved to matchups_{SEASON}.csv\n")
 time.sleep(2)
 
 print(f"Pulling box-score defensive stats for {SEASON}...")
-box_stats = leaguedashplayerstats.LeagueDashPlayerStats(
+box_stats = leaguedashpglayerstats.LeagueDashPlayerStats(
     season=SEASON,
     season_type_all_star='Regular Season',
     measure_type_detailed_defense='Advanced'
@@ -134,7 +134,8 @@ Different defender types face different possessions. Bigs are often the nominal 
 
 Test of the hypothesis: position_check.py measures how strongly the score tracks rebound rate (a rough stand-in for being a big), averages the score by rebound-rate group, and compares each defender only to others in his group.
 
-Result: Across 368 defenders with at least 1,000 matchup possessions, the correlation between score and rebound rate was 0.64 (about 41% of the variance). The average score rose from -2.2 per 100 in the lowest rebound-rate quartile to +5.3 in the highest. This supports the hypothesis that the scores mostly reflect defender role.
+Result: Across 368 defenders with at least 1,000 matchup possessions, the correlation between score and rebound rate was 0.64 (about 41% of the variance). The average score rose from -2.2 per 100 in the lowest rebound-rate quartile to +5.3 in the highest. This supports the hypothesis that the scores mostly reflect defender role. 
+Height check: Across the 368 defenders with at least 1,000 possessions, score correlated 0.58 with listed height (r² = 0.34), a weaker proxy than rebound rate (0.64). Average score rose from −2.0 per 100 for players 6'4" and under to +6.6 for 6'11" and up. Ranking defenders within height groups did not fix the problem: forwards (Tatum, LeBron James, Jerami Grant) ranked best and centers and big forwards (Drew Eubanks, Paul Reed, Dwight Powell) ranked worst, because the 6'8"–6'10" group mixes both types. Height is therefore a poor stand-in for role. The remaining pattern appears to reflect the type of possessions each defender is assigned, not his skill.
 
 The rough within-group comparison was too crude to use: the top quartile mixes centers with high-rebounding forwards, so forwards such as Tatum, LeBron James, and Aaron Gordon looked elite only because the group average was inflated by centers. Brook Lopez, a low-rebounding center, fell just below the top-quartile cutoff and was not adjusted at all. Rebound rate is a poor proxy for position, so the next version needs real position or height data.
 
