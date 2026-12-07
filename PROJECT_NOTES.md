@@ -6,9 +6,7 @@ Research question: How much does a defender actually suppress an opponent's offe
 
 This is not meant to produce a list of defensive statistics. It is meant to develop a reasonable method, explain its assumptions, account for sample size, test the metric, and say what the data can and cannot tell us.
 
-Status: Iteration 1 of the metric is built and diagnosed. It is not yet valid as a defender ranking. See the Methodology log.
-
-
+Status: Iteration 1 of the metric is built and diagnosed (scores track defender role; rebound rate alone explains about 41% of the variance). It is not yet valid as a defender ranking. See the Methodology log.
 
 Data
 
@@ -20,107 +18,16 @@ nba_api.stats.endpoints.leagueseasonmatchups.LeagueSeasonMatchups
 
 135,389 rows and 27 columns. Each row is one offensive player vs. one defender. Key columns:
 
-
-
-
-
-
-
-Column
-
-
-
-Meaning
-
-
-
-
-
-OFF_PLAYER_ID, OFF_PLAYER_NAME
-
-
-
-The player being guarded
-
-
-
-
-
-DEF_PLAYER_ID, DEF_PLAYER_NAME
-
-
-
-The assigned defender
-
-
-
-
-
-GP, MATCHUP_MIN, MATCHUP_TIME_SEC
-
-
-
-Games and time of the matchup
-
-
-
-
-
-PARTIAL_POSS
-
-
-
-Matchup possessions (the sample-size unit)
-
-
-
-
-
-PLAYER_PTS
-
-
-
-Points scored by the offensive player in the matchup
-
-
-
-
-
-TEAM_PTS
-
-
-
-Team points while the matchup was on (mixes in teammates, so not used)
-
-
-
-
-
-MATCHUP_FGM/FGA, MATCHUP_FG3M/FG3A, MATCHUP_FTM/FTA
-
-
-
-Shooting in the matchup
-
-
-
-
-
-MATCHUP_AST, MATCHUP_TOV, MATCHUP_BLK
-
-
-
-Other matchup events
-
-
-
-
-
-HELP_BLK, HELP_FGM, HELP_FGA, HELP_FG_PERC
-
-
-
-Help-defense columns (not yet investigated)
+Column	Meaning
+OFF_PLAYER_ID, OFF_PLAYER_NAME	The player being guarded
+DEF_PLAYER_ID, DEF_PLAYER_NAME	The assigned defender
+GP, MATCHUP_MIN, MATCHUP_TIME_SEC	Games and time of the matchup
+PARTIAL_POSS	Matchup possessions (the sample-size unit)
+PLAYER_PTS	Points scored by the offensive player in the matchup
+TEAM_PTS	Team points while the matchup was on (mixes in teammates, so not used)
+MATCHUP_FGM/FGA, MATCHUP_FG3M/FG3A, MATCHUP_FTM/FTA	Shooting in the matchup
+MATCHUP_AST, MATCHUP_TOV, MATCHUP_BLK	Other matchup events
+HELP_BLK, HELP_FGM, HELP_FGA, HELP_FG_PERC	Help-defense columns (not yet investigated)
 
 This is the most important dataset because it gives direct matchup information.
 
@@ -130,40 +37,17 @@ nba_api.stats.endpoints.leaguedashplayerstats.LeagueDashPlayerStats (measure typ
 
 Used for validation, not for baselines. Notes on this file:
 
-
-
-
-
 DEF_RATING is the team's defensive rating while the player is on the court, so it mixes in teammates and scheme. Compare against a team-adjusted version (player rating minus his team's minutes-weighted average) before drawing conclusions.
-
-
-
 Very small samples are meaningless (some rows have fewer than 10 possessions). Require a minimum such as POSS >= 500.
-
-
-
 Join on PLAYER_ID, never on names.
-
-
-
 Code
-
-
-
-
-
 Data download: pulls both datasets and saves matchups_2022-23.csv and boxstats_2022-23.csv.
-
-
-
 scores_v3.py: builds the matchup-based defender scores (the Iteration 1 metric) and saves defender_scores_v2_2022-23.csv.
-
-
-
 position_check.py: tests whether the scores track defender role (see Iteration 1).
 
 Download script:
 
+python
 from nba_api.stats.endpoints import leagueseasonmatchups, leaguedashplayerstats
 import pandas as pd
 import time
@@ -201,28 +85,19 @@ box_df.to_csv(f'boxstats_{SEASON}.csv', index=False)
 
 print(f"Saved to boxstats_{SEASON}.csv\n")
 print("Done! Check the two CSV files that were created.")
-
-
-
 Metric definition (Iteration 1: Matchup Suppression Score)
 
 For offensive player i guarded by defender j, the expected scoring rate is player i's points per possession against all other defenders (leave-one-out):
 
-$$
-b_{ij} = \frac{\sum_k \text{PTS}_{ik} - \text{PTS}_{ij}}{\sum_k \text{POSS}_{ik} - \text{POSS}_{ij}}
-$$
+$$b_{ij} = \frac{\sum_k \text{PTS}_{ik} - \text{PTS}_{ij}}{\sum_k \text{POSS}_{ik} - \text{POSS}_{ij}}$$
 
 The matchup's excess points are the actual points minus the expected points:
 
-$$
-\text{excess}_{ij} = \text{PTS}_{ij} - b_{ij}\cdot\text{POSS}_{ij}
-$$
+$$\text{excess}_{ij} = \text{PTS}_{ij} - b_{ij}\cdot\text{POSS}_{ij}$$
 
 A defender's score is his total excess points per 100 matchup possessions. Summing before dividing automatically weights each matchup by its possessions:
 
-$$
-S_j = 100 \cdot \frac{\sum_i \text{excess}_{ij}}{\sum_i \text{POSS}_{ij}}
-$$
+$$S_j = 100 \cdot \frac{\sum_i \text{excess}_{ij}}{\sum_i \text{POSS}_{ij}}$$
 
 A negative score means opponents scored less than expected against him. Players with fewer than 1,000 total matchup possessions are excluded from the tables below.
 
@@ -230,341 +105,82 @@ Why leave-one-out: if a defender's own matchup helped set the baseline, it would
 
 Zero-sum check: every point is charged to exactly one defender, so the possession-weighted average score across the league should be about 0. This check caught a bug in the first attempt (below).
 
-
-
 Methodology log
-
 Iteration 1: naive matchup suppression score (result: not valid as a defender ranking)
 
-Problem 1: baseline mismatch (found and fixed).
-The first version used each offensive player's season points per possession from box-score data as the baseline. The defender scores then centered around about -0.04 points per possession (roughly -4 per 100), when the zero-sum check says they should center on 0. That means nearly every defender looked like he suppressed scoring, which is impossible. The likely cause is that the two rates were measured on different possession definitions. Rebuilding the baseline from the matchup data itself (the definition above) fixed the offset:
+Problem 1: baseline mismatch (found and fixed). The first version used each offensive player's season points per possession from box-score data as the baseline. The defender scores then centered around about -0.04 points per possession (roughly -4 per 100), when the zero-sum check says they should center on 0. That means nearly every defender looked like he suppressed scoring, which is impossible. The likely cause is that the two rates were measured on different possession definitions. Rebuilding the baseline from the matchup data itself (the definition above) fixed the offset:
 
+Version	League-wide check (points per possession)
+Season box-score baseline	about -0.04
+Matchup-derived leave-one-out baseline	-0.0003 (about -0.03 per 100)
 
+Problem 2: scores sort by defender role (open). With the offset fixed, the scores still split by position. Defenders with at least 1,000 possessions:
 
+Lowest scores (most "suppression")	Score per 100	Highest scores (least "suppression")	Score per 100
+Eric Gordon	-9.97	Luke Kornet	+15.65
+Gordon Hayward	-8.98	Brook Lopez	+13.36
+OG Anunoby	-8.78	Zach Collins	+12.83
+Jevon Carter	-8.16	Paul Reed	+12.43
+Jimmy Butler	-8.03	Walker Kessler	+11.61
 
-
-
-
-Version
-
-
-
-League-wide check (points per possession)
-
-
-
-
-
-Season box-score baseline
-
-
-
-about -0.04
-
-
-
-
-
-Matchup-derived leave-one-out baseline
-
-
-
--0.0003 (about -0.03 per 100)
-
-Problem 2: scores sort by defender role (open).
-With the offset fixed, the scores still split by position. Defenders with at least 1,000 possessions:
-
-
-
-
-
-
-
-Lowest scores (most "suppression")
-
-
-
-Score per 100
-
-
-
-Highest scores (least "suppression")
-
-
-
-Score per 100
-
-
-
-
-
-Eric Gordon
-
-
-
--9.97
-
-
-
-Luke Kornet
-
-
-
-+15.65
-
-
-
-
-
-Gordon Hayward
-
-
-
--8.98
-
-
-
-Brook Lopez
-
-
-
-+13.36
-
-
-
-
-
-OG Anunoby
-
-
-
--8.78
-
-
-
-Zach Collins
-
-
-
-+12.83
-
-
-
-
-
-Jevon Carter
-
-
-
--8.16
-
-
-
-Paul Reed
-
-
-
-+12.43
-
-
-
-
-
-Jimmy Butler
-
-
-
--8.03
-
-
-
-Walker Kessler
-
-
-
-+11.61
-
-The lowest 10 are all guards and wings and the highest 10 are all bigs, including Brook Lopez, a highly regarded rim protector that season. The metric fails the sanity check "does this separate good defenders from bad ones?" There was a correlation of 0.641 with amount of rebounds a defender gets per game which should not be the case as rebounding has nothing to do with a defender's skill
+The lowest 10 are all guards and wings and the highest 10 are all bigs, including Brook Lopez, a highly regarded rim protector that season. The metric fails the sanity check "does this separate good defenders from bad ones?"
 
 The spread (about ±10 per 100) is also far larger than sampling noise should produce. A rough back-of-envelope estimate puts the pure noise at only a point or two per 100 over about 4,000 possessions, so the pattern is systematic. A proper bootstrap standard error will replace this estimate.
 
-Current interpretation (hypothesis, not yet confirmed).
-The matchup table credits only the assigned defender for points scored by the player he is guarding. Two things follow:
-
-
-
-
+Current interpretation (hypothesis, supported by a first test). The matchup table credits only the assigned defender for points scored by the player he is guarding. Two things follow:
 
 Help defense is invisible. A rim protector's value comes largely from contesting and blocking other players' shots, which is never attributed to him.
-
-
-
 Different defender types face different possessions. Bigs are often the nominal defender when a guard comes off a screen, so the possessions they are charged with are not comparable to those a wing is charged with.
 
 Test of the hypothesis: position_check.py measures how strongly the score tracks rebound rate (a rough stand-in for being a big), averages the score by rebound-rate group, and compares each defender only to others in his group.
 
+Result: Across 368 defenders with at least 1,000 matchup possessions, the correlation between score and rebound rate was 0.64 (about 41% of the variance). The average score rose from -2.2 per 100 in the lowest rebound-rate quartile to +5.3 in the highest. This supports the hypothesis that the scores mostly reflect defender role.
 
-
-Result: fill in after running position_check.py (correlation, group averages, and whether within-group rankings look more sensible).
-
-
+The rough within-group comparison was too crude to use: the top quartile mixes centers with high-rebounding forwards, so forwards such as Tatum, LeBron James, and Aaron Gordon looked elite only because the group average was inflated by centers. Brook Lopez, a low-rebounding center, fell just below the top-quartile cutoff and was not adjusted at all. Rebound rate is a poor proxy for position, so the next version needs real position or height data.
 
 Decisions
-
 Locked
-
-
-
-
-
 Baseline: built from the matchup data itself, leaving out the current matchup. Box-score stats are not used for baselines.
-
-
-
 Weighting: matchups are weighted by PARTIAL_POSS (achieved by summing excess points before dividing).
-
 Revised
-
-
-
-
-
 Minimum sample: the original plan filtered matchup rows at PARTIAL_POSS >= 20 (median matchup is only 4.8 possessions; this keeps 15,219 pairs, or 11.2% of rows, and 460 defenders). Iteration 1 instead builds the baseline from all rows, so the baseline is not computed from a filtered sample, and applies a minimum at the defender level (1,000 total possessions for the tables). The 20- and 40-possession row cutoffs become sensitivity checks.
-
-
-
 Sample size
 
 Matchup sample size is extremely important. A defender with 40 possessions against a player should not count the same as one with 2 or 3, and tiny samples produce extreme percentages. Plan:
 
-
-
-
-
 possession weighting (done)
-
-
-
 a minimum total-possession cutoff for reporting defenders (done, 1,000)
-
-
-
 shrinkage toward zero for defenders with fewer possessions, for example shrunk = raw * n / (n + k), with k estimated from the ratio of noise variance to true-talent variance
-
-
-
 bootstrap standard errors for each defender score
-
-
-
 Validation plan
 
 Do not assume a metric is better because it produces interesting rankings.
 
-
-
-
-
 Face validity: do known elite defenders and rim protectors land in sensible places? (Currently failing.)
-
-
-
 Year-over-year stability: pull 2021-22 and 2023-24 and check whether a defender's score in one season predicts the next. If it does not, the score is mostly noise.
-
-
-
 Comparison with team-adjusted DEF_RATING: expect a modest positive relationship, not a perfect one.
-
-
-
 Sensitivity: rerun with different cutoffs and see how much rankings move.
-
-
-
 Next steps
-
-
-
-
-
-Run position_check.py and record the result above.
-
-
-
 Compare defenders within position groups, using real position or height data (for example from the NBA API bio-stats endpoint) instead of rebound rate.
-
-
-
 Investigate the HELP_* columns, which may capture some of the help defense the main columns miss.
-
-
-
 Add shrinkage and bootstrap standard errors.
-
-
-
 Run the year-over-year and team-adjusted DEF_RATING validation.
-
-
-
 Only then consider combining components (scoring, FG%, 3P%, turnovers) into one defensive score.
-
-
-
 Limitations
-
-
-
-
-
 The metric measures how well a defender holds his assigned player, not his total defensive impact.
-
-
-
 Assignment-based matchup data cannot see help defense, rim protection, or switching context.
-
-
-
 Defenders are not assigned randomly: good defenders may draw harder assignments, and teammates and scheme influence every result.
-
-
-
 One season of data is a small sample for a defender-level metric.
-
-
-
 Project philosophy
 
 The goal is not a complicated-looking statistic. The goal is a metric that:
 
-
-
-
-
 has a clear mathematical definition
-
-
-
 uses appropriate data
-
-
-
 accounts for sample size
-
-
-
 has understandable assumptions
-
-
-
 can be reproduced
-
-
-
 can be tested
-
-
-
 has limitations that are honestly discussed
 
 The project should demonstrate data science and statistical reasoning, not just programming ability.
