@@ -1,50 +1,79 @@
 """
-Step 1: Test that nba_api works and pull one season of data.
+Download 2022-23 NBA datasets used in this project.
 
-Run this with: python3 nba_data_test.py
+1. Matchup data (who guarded whom)
+2. Advanced player stats (DEF_RATING, TS_PCT, POSS, ...)
+3. Traditional / Base player stats (PTS, FGA, TOV, ...) for offensive baselines
 
-This pulls:
-1. Matchup data (who guarded whom, how many points they gave up) for the 2022-23 season
-2. Box-score defensive stats (DEF_RATING etc.) for the same season
+Existing CSVs are skipped so re-running is safe after a failed call.
+Delete a CSV first if you want to re-download it.
 
-If this works, you'll see two CSV files appear in the same folder as this script.
+Run: python3 nba_data_test.py
 """
+
+from pathlib import Path
 
 from nba_api.stats.endpoints import leagueseasonmatchups, leaguedashplayerstats
 import pandas as pd
 import time
 
-SEASON = '2022-23'
+SEASON = "2022-23"
+SLEEP_SECONDS = 2
 
-print(f"Pulling matchup data for {SEASON}...")
-matchups = leagueseasonmatchups.LeagueSeasonMatchups(
-    season=SEASON,
-    season_type_playoffs='Regular Season'
-)
-matchup_df = matchups.get_data_frames()[0]
 
-print(f"Got {matchup_df.shape[0]} rows, {matchup_df.shape[1]} columns")
-print("Columns:", matchup_df.columns.tolist())
-print(matchup_df.head())
+def save_if_missing(path, pull_fn):
+    path = Path(path)
+    if path.exists():
+        print(f"Already have {path.name}, skipping download.\n")
+        return pd.read_csv(path)
 
-matchup_df.to_csv(f'matchups_{SEASON}.csv', index=False)
-print(f"Saved to matchups_{SEASON}.csv\n")
+    print(f"Pulling {path.name}...")
+    df = pull_fn()
+    df.to_csv(path, index=False)
+    print(f"Got {df.shape[0]} rows, {df.shape[1]} columns")
+    print(f"Saved to {path.name}\n")
+    time.sleep(SLEEP_SECONDS)
+    return df
 
-# Be polite to the API before the next call
-time.sleep(2)
 
-print(f"Pulling box-score defensive stats for {SEASON}...")
-box_stats = leaguedashplayerstats.LeagueDashPlayerStats(
-    season=SEASON,
-    season_type_all_star='Regular Season',
-    measure_type_detailed_defense='Advanced'
-)
-box_df = box_stats.get_data_frames()[0]
+def pull_matchups():
+    matchups = leagueseasonmatchups.LeagueSeasonMatchups(
+        season=SEASON,
+        season_type_playoffs="Regular Season",
+    )
+    return matchups.get_data_frames()[0]
 
-print(f"Got {box_df.shape[0]} rows, {box_df.shape[1]} columns")
-print(box_df[['PLAYER_NAME', 'DEF_RATING']].head(10))
 
-box_df.to_csv(f'boxstats_{SEASON}.csv', index=False)
-print(f"Saved to boxstats_{SEASON}.csv\n")
+def pull_player_stats(measure_type):
+    stats = leaguedashplayerstats.LeagueDashPlayerStats(
+        season=SEASON,
+        season_type_all_star="Regular Season",
+        measure_type_detailed_defense=measure_type,
+    )
+    return stats.get_data_frames()[0]
 
-print("Done! Check the two CSV files that were created.")
+
+if __name__ == "__main__":
+    matchup_df = save_if_missing(f"matchups_{SEASON}.csv", pull_matchups)
+    print("Matchup columns:", matchup_df.columns.tolist())
+    print(matchup_df.head(), "\n")
+
+    box_df = save_if_missing(
+        f"boxstats_{SEASON}.csv",
+        lambda: pull_player_stats("Advanced"),
+    )
+    preview_cols = [c for c in ["PLAYER_NAME", "DEF_RATING"] if c in box_df.columns]
+    print(box_df[preview_cols].head(10), "\n")
+
+    trad_df = save_if_missing(
+        f"tradstats_{SEASON}.csv",
+        lambda: pull_player_stats("Base"),
+    )
+    preview_cols = [
+        c
+        for c in ["PLAYER_NAME", "PTS", "FGA", "FG3A", "FTA", "TOV", "MIN"]
+        if c in trad_df.columns
+    ]
+    print(trad_df[preview_cols].head(10), "\n")
+
+    print("Done.")
