@@ -5,7 +5,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-OUT = "figures"
+OUT = "../figures"
 os.makedirs(OUT, exist_ok=True)
 FOCUS = "2022-23"
 MIN_POSS = 1000
@@ -47,8 +47,8 @@ def label_points(ax, df, xcol, ycol):
 
 # ---- Figure 1: the baseline fix ---------------------------------------------------------
 print("Figure 1: before and after the baseline fix")
-if have("defender_scores_2022-23.csv", "defender_scores_v2_2022-23.csv"):
-    old = pd.read_csv("defender_scores_2022-23.csv")
+if have("v1_biased_scores_2022-23.csv", "defender_scores_v2_2022-23.csv"):
+    old = pd.read_csv("v1_biased_scores_2022-23.csv")
     new = pd.read_csv("defender_scores_v2_2022-23.csv")
     if {"weighted_delta_pts", "total_poss"} <= set(old.columns):
         old = old[old["total_poss"] >= MIN_POSS]
